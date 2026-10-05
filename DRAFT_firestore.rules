@@ -1,0 +1,377 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'guvvalachaitanya156@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Relational Master Gate Helpers
+    function isOrgMember(orgId) {
+      return exists(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid));
+    }
+    function getOrgRole(orgId) {
+      return get(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)).data.role;
+    }
+    function hasOrgRole(orgId, allowedRoles) {
+      return isOrgMember(orgId) && getOrgRole(orgId) in allowedRoles;
+    }
+
+    // Validation Blueprints
+    function isValidOrganization(data) {
+      return data.keys().hasAll(['name', 'slug', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'slug', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 100 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data, orgId) {
+      return data.keys().hasAll(['orgId', 'userId', 'email', 'role', 'invitedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'userId', 'email', 'role', 'invitedBy', 'createdAt', 'updatedAt'])
+        && data.orgId == orgId && isValidId(data.orgId)
+        && data.userId is string && isValidId(data.userId)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.role is string && data.role in ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']
+        && data.invitedBy is string && isValidId(data.invitedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data, orgId) {
+      return data.keys().hasAll(['orgId', 'name', 'description', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'name', 'description', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.orgId == orgId && isValidId(data.orgId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.description is string && data.description.size() >= 0 && data.description.size() <= 1000
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data, orgId) {
+      return data.keys().hasAll(['orgId', 'projectId', 'title', 'description', 'status', 'priority', 'assignedTo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'projectId', 'title', 'description', 'status', 'priority', 'assignedTo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.orgId == orgId && isValidId(data.orgId)
+        && data.projectId is string && isValidId(data.projectId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.description is string && data.description.size() >= 0 && data.description.size() <= 2000
+        && data.status is string && data.status in ['TODO', 'IN_PROGRESS', 'DONE']
+        && data.priority is string && data.priority in ['LOW', 'MEDIUM', 'HIGH']
+        && data.assignedTo is string && data.assignedTo.size() >= 0 && data.assignedTo.size() <= 254
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApiKey(data, orgId) {
+      return data.keys().hasAll(['orgId', 'name', 'keyPrefix', 'keyHash', 'status', 'createdBy', 'expiresAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'name', 'keyPrefix', 'keyHash', 'status', 'createdBy', 'expiresAt', 'createdAt', 'updatedAt'])
+        && data.orgId == orgId && isValidId(data.orgId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.keyPrefix is string && data.keyPrefix.size() >= 8 && data.keyPrefix.size() <= 32
+        && data.keyHash is string && data.keyHash.size() >= 64 && data.keyHash.size() <= 128
+        && data.status is string && data.status in ['ACTIVE', 'REVOKED']
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.expiresAt is string && data.expiresAt.size() >= 1 && data.expiresAt.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWebhook(data, orgId) {
+      return data.keys().hasAll(['orgId', 'url', 'events', 'secretPrefix', 'secretHash', 'active', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['orgId', 'url', 'events', 'secretPrefix', 'secretHash', 'active', 'createdBy', 'createdAt'])
+        && data.orgId == orgId && isValidId(data.orgId)
+        && data.url is string && data.url.size() >= 8 && data.url.size() <= 500
+        && data.events is list && data.events.size() >= 1 && data.events.size() <= 10 && data.events[0] is string && data.events[0].size() <= 64
+        && data.secretPrefix is string && data.secretPrefix.size() >= 6 && data.secretPrefix.size() <= 32
+        && data.secretHash is string && data.secretHash.size() >= 64 && data.secretHash.size() <= 128
+        && data.active is bool
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWebhookDelivery(data, orgId) {
+      return data.keys().hasAll(['orgId', 'webhookId', 'eventId', 'eventType', 'attemptCount', 'status', 'responseStatus', 'signatureHeader', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'webhookId', 'eventId', 'eventType', 'attemptCount', 'status', 'responseStatus', 'signatureHeader', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.orgId == orgId && isValidId(data.orgId)
+        && data.webhookId is string && isValidId(data.webhookId)
+        && data.eventId is string && isValidId(data.eventId)
+        && data.eventType is string && data.eventType.size() >= 3 && data.eventType.size() <= 64
+        && data.attemptCount is int && data.attemptCount >= 1 && data.attemptCount <= 5
+        && data.status is string && data.status in ['PENDING', 'DELIVERED', 'FAILED_RETRYING', 'DEAD_LETTER']
+        && data.responseStatus is int && data.responseStatus >= 0 && data.responseStatus <= 599
+        && data.signatureHeader is string && data.signatureHeader.size() >= 10 && data.signatureHeader.size() <= 256
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsageRecord(data, orgId) {
+      return data.keys().hasAll(['orgId', 'apiKeyPrefix', 'endpoint', 'method', 'statusCode', 'responseTimeMs', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['orgId', 'apiKeyPrefix', 'endpoint', 'method', 'statusCode', 'responseTimeMs', 'createdBy', 'createdAt'])
+        && data.orgId == orgId && isValidId(data.orgId)
+        && data.apiKeyPrefix is string && data.apiKeyPrefix.size() >= 0 && data.apiKeyPrefix.size() <= 32
+        && data.endpoint is string && data.endpoint.size() >= 1 && data.endpoint.size() <= 200
+        && data.method is string && data.method in ['GET', 'POST', 'PATCH', 'DELETE']
+        && data.statusCode is int && data.statusCode >= 100 && data.statusCode <= 599
+        && data.responseTimeMs is int && data.responseTimeMs >= 0 && data.responseTimeMs <= 60000
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data, orgId) {
+      return data.keys().hasAll(['orgId', 'userId', 'userEmail', 'action', 'resourceType', 'resourceId', 'ipAddress', 'requestId', 'createdAt'])
+        && data.keys().hasOnly(['orgId', 'userId', 'userEmail', 'action', 'resourceType', 'resourceId', 'ipAddress', 'requestId', 'createdAt'])
+        && data.orgId == orgId && isValidId(data.orgId)
+        && data.userId is string && isValidId(data.userId)
+        && data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 254
+        && data.action is string && data.action.size() >= 3 && data.action.size() <= 64
+        && data.resourceType is string && data.resourceType.size() >= 2 && data.resourceType.size() <= 64
+        && data.resourceId is string && isValidId(data.resourceId)
+        && data.ipAddress is string && data.ipAddress.size() >= 0 && data.ipAddress.size() <= 64
+        && data.requestId is string && data.requestId.size() >= 1 && data.requestId.size() <= 64
+        && data.createdAt is timestamp;
+    }
+
+    // 3. Collection Rules
+    match /organizations/{orgId} {
+      allow get: if isSignedIn() && isValidId(orgId) && (existing().ownerId == request.auth.uid || isOrgMember(orgId) || isAdmin());
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(orgId)
+        && isValidOrganization(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid));
+      allow update: if isVerified()
+        && isValidId(orgId)
+        && isValidOrganization(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (hasOrgRole(orgId, ['OWNER', 'ADMIN']) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(orgId) && (existing().ownerId == request.auth.uid || isAdmin());
+
+      match /members/{memberUid} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(memberUid) && (request.auth.uid == memberUid || isOrgMember(orgId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(orgId) && existing().orgId == orgId && (isOrgMember(orgId) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(orgId)
+          && isValidId(memberUid)
+          && isValidMember(incoming(), orgId)
+          && incoming().invitedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/organizations/$(orgId))
+          && (
+            (memberUid == request.auth.uid && incoming().userId == request.auth.uid && incoming().role == 'OWNER' && getAfter(/databases/$(database)/documents/organizations/$(orgId)).data.ownerId == request.auth.uid) ||
+            hasOrgRole(orgId, ['OWNER', 'ADMIN']) ||
+            isAdmin()
+          );
+        allow update: if isVerified()
+          && isValidId(orgId)
+          && isValidId(memberUid)
+          && isValidMember(incoming(), orgId)
+          && incoming().orgId == existing().orgId
+          && incoming().userId == existing().userId
+          && incoming().invitedBy == existing().invitedBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (hasOrgRole(orgId, ['OWNER', 'ADMIN']) && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']))
+          );
+        allow delete: if isVerified() && isValidId(orgId) && isValidId(memberUid) && (hasOrgRole(orgId, ['OWNER', 'ADMIN']) || isAdmin());
+      }
+
+      match /projects/{projectId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(projectId) && (isOrgMember(orgId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(orgId) && existing().orgId == orgId && (isOrgMember(orgId) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(orgId)
+          && isValidId(projectId)
+          && isValidProject(incoming(), orgId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/organizations/$(orgId))
+          && (hasOrgRole(orgId, ['OWNER', 'ADMIN', 'MEMBER']) || isAdmin());
+        allow update: if isVerified()
+          && isValidId(orgId)
+          && isValidId(projectId)
+          && isValidProject(incoming(), orgId)
+          && incoming().orgId == existing().orgId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (hasOrgRole(orgId, ['OWNER', 'ADMIN', 'MEMBER']) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'updatedAt']))
+          );
+        allow delete: if isVerified() && isValidId(orgId) && isValidId(projectId) && (hasOrgRole(orgId, ['OWNER', 'ADMIN']) || isAdmin());
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(taskId) && (isOrgMember(orgId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(orgId) && existing().orgId == orgId && (isOrgMember(orgId) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(orgId)
+          && isValidId(taskId)
+          && isValidTask(incoming(), orgId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/organizations/$(orgId)/projects/$(incoming().projectId))
+          && (hasOrgRole(orgId, ['OWNER', 'ADMIN', 'MEMBER']) || isAdmin());
+        allow update: if isVerified()
+          && isValidId(orgId)
+          && isValidId(taskId)
+          && isValidTask(incoming(), orgId)
+          && incoming().orgId == existing().orgId
+          && incoming().projectId == existing().projectId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (hasOrgRole(orgId, ['OWNER', 'ADMIN']) && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'status', 'priority', 'assignedTo', 'updatedAt'])) ||
+            (hasOrgRole(orgId, ['MEMBER']) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'assignedTo', 'updatedAt']))
+          );
+        allow delete: if isVerified() && isValidId(orgId) && isValidId(taskId) && (hasOrgRole(orgId, ['OWNER', 'ADMIN']) || isAdmin());
+      }
+
+      match /apiKeys/{keyId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(keyId) && (isOrgMember(orgId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(orgId) && existing().orgId == orgId && (isOrgMember(orgId) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(orgId)
+          && isValidId(keyId)
+          && isValidApiKey(incoming(), orgId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().status == 'ACTIVE'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/organizations/$(orgId))
+          && (hasOrgRole(orgId, ['OWNER', 'ADMIN']) || isAdmin());
+        allow update: if isVerified()
+          && isValidId(orgId)
+          && isValidId(keyId)
+          && isValidApiKey(incoming(), orgId)
+          && incoming().orgId == existing().orgId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            // Action: Revoke API Key (terminal state lock: ACTIVE -> REVOKED)
+            (hasOrgRole(orgId, ['OWNER', 'ADMIN']) && existing().status == 'ACTIVE' && incoming().status == 'REVOKED' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            // Action: Rotate API Key (only when ACTIVE)
+            (hasOrgRole(orgId, ['OWNER', 'ADMIN']) && existing().status == 'ACTIVE' && incoming().status == 'ACTIVE' && incoming().diff(existing()).affectedKeys().hasOnly(['keyPrefix', 'keyHash', 'updatedAt']))
+          );
+        allow delete: if isVerified() && isValidId(orgId) && isValidId(keyId) && (hasOrgRole(orgId, ['OWNER', 'ADMIN']) || isAdmin());
+      }
+
+      match /webhooks/{webhookId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(webhookId) && (isOrgMember(orgId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(orgId) && existing().orgId == orgId && (isOrgMember(orgId) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(orgId)
+          && isValidId(webhookId)
+          && isValidWebhook(incoming(), orgId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/organizations/$(orgId))
+          && (hasOrgRole(orgId, ['OWNER', 'ADMIN']) || isAdmin());
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(orgId) && isValidId(webhookId) && (hasOrgRole(orgId, ['OWNER', 'ADMIN']) || isAdmin());
+      }
+
+      match /webhookDeliveries/{deliveryId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(deliveryId) && (isOrgMember(orgId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(orgId) && existing().orgId == orgId && (isOrgMember(orgId) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(orgId)
+          && isValidId(deliveryId)
+          && isValidWebhookDelivery(incoming(), orgId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/organizations/$(orgId)/webhooks/$(incoming().webhookId))
+          && (hasOrgRole(orgId, ['OWNER', 'ADMIN', 'MEMBER']) || isAdmin());
+        allow update: if isVerified()
+          && isValidId(orgId)
+          && isValidId(deliveryId)
+          && isValidWebhookDelivery(incoming(), orgId)
+          && incoming().orgId == existing().orgId
+          && incoming().webhookId == existing().webhookId
+          && incoming().eventId == existing().eventId
+          && incoming().eventType == existing().eventType
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (hasOrgRole(orgId, ['OWNER', 'ADMIN', 'MEMBER']) && existing().status != 'DELIVERED' && existing().status != 'DEAD_LETTER' && incoming().diff(existing()).affectedKeys().hasOnly(['attemptCount', 'status', 'responseStatus', 'updatedAt']))
+          );
+        allow delete: if false;
+      }
+
+      match /usageRecords/{recordId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(recordId) && (isOrgMember(orgId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(orgId) && existing().orgId == orgId && (isOrgMember(orgId) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(orgId)
+          && isValidId(recordId)
+          && isValidUsageRecord(incoming(), orgId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/organizations/$(orgId))
+          && (isOrgMember(orgId) || isAdmin());
+        allow update, delete: if false;
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isSignedIn() && isValidId(orgId) && isValidId(logId) && (hasOrgRole(orgId, ['OWNER', 'ADMIN']) || isAdmin());
+        allow list: if isSignedIn() && isValidId(orgId) && existing().orgId == orgId && (hasOrgRole(orgId, ['OWNER', 'ADMIN']) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(orgId)
+          && isValidId(logId)
+          && isValidAuditLog(incoming(), orgId)
+          && incoming().userId == request.auth.uid
+          && incoming().createdAt == request.time
+          && (isOrgMember(orgId) || existsAfter(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)) || isAdmin());
+        allow update, delete: if false;
+      }
+    }
+  }
+}

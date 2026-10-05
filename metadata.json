@@ -1,0 +1,6 @@
+{
+  "name": "TeamFlow B2B SaaS Platform",
+  "description": "Production-grade multi-tenant B2B SaaS platform with RBAC, project & task workflows, API key management, distributed rate limiting, webhook delivery with HMAC & exponential backoff, usage tracking, and audit logging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,449 @@
+{
+  "entities": {
+    "Organization": {
+      "title": "Organization",
+      "description": "Represents a tenant company in TeamFlow.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 100,
+          "minLength": 1,
+          "description": "Name of the organization"
+        },
+        "slug": {
+          "type": "string",
+          "maxLength": 100,
+          "minLength": 1,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "URL-safe slug"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1,
+          "description": "UID of the organization creator/owner"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "slug", "ownerId", "createdAt", "updatedAt"]
+    },
+    "OrganizationMember": {
+      "title": "OrganizationMember",
+      "description": "Stores membership and RBAC role of a user in an organization.",
+      "type": "object",
+      "properties": {
+        "orgId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254,
+          "minLength": 3
+        },
+        "role": {
+          "type": "string",
+          "enum": ["OWNER", "ADMIN", "MEMBER", "VIEWER"],
+          "maxLength": 20
+        },
+        "invitedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["orgId", "userId", "email", "role", "invitedBy", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Organization-scoped project.",
+      "type": "object",
+      "properties": {
+        "orgId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["orgId", "name", "description", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Project-scoped and organization-scoped task.",
+      "type": "object",
+      "properties": {
+        "orgId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["TODO", "IN_PROGRESS", "DONE"],
+          "maxLength": 20
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["LOW", "MEDIUM", "HIGH"],
+          "maxLength": 20
+        },
+        "assignedTo": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["orgId", "projectId", "title", "description", "status", "priority", "assignedTo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ApiKey": {
+      "title": "ApiKey",
+      "description": "Hashed API key for programmatic organization access.",
+      "type": "object",
+      "properties": {
+        "orgId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100,
+          "minLength": 1
+        },
+        "keyPrefix": {
+          "type": "string",
+          "maxLength": 32,
+          "minLength": 8
+        },
+        "keyHash": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "REVOKED"],
+          "maxLength": 20
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "expiresAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["orgId", "name", "keyPrefix", "keyHash", "status", "createdBy", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "Webhook": {
+      "title": "Webhook",
+      "description": "Outgoing webhook endpoint subscription.",
+      "type": "object",
+      "properties": {
+        "orgId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 500,
+          "minLength": 8
+        },
+        "events": {
+          "type": "array",
+          "description": "Subscribed event types"
+        },
+        "secretPrefix": {
+          "type": "string",
+          "maxLength": 32,
+          "minLength": 6
+        },
+        "secretHash": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 64
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["orgId", "url", "events", "secretPrefix", "secretHash", "active", "createdBy", "createdAt"]
+    },
+    "WebhookDelivery": {
+      "title": "WebhookDelivery",
+      "description": "Webhook event delivery attempt record.",
+      "type": "object",
+      "properties": {
+        "orgId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "webhookId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "eventId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "eventType": {
+          "type": "string",
+          "maxLength": 64,
+          "minLength": 3
+        },
+        "attemptCount": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "DELIVERED", "FAILED_RETRYING", "DEAD_LETTER"],
+          "maxLength": 32
+        },
+        "responseStatus": {
+          "type": "integer"
+        },
+        "signatureHeader": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["orgId", "webhookId", "eventId", "eventType", "attemptCount", "status", "responseStatus", "signatureHeader", "createdBy", "createdAt", "updatedAt"]
+    },
+    "UsageRecord": {
+      "title": "UsageRecord",
+      "description": "Tracked API request telemetry.",
+      "type": "object",
+      "properties": {
+        "orgId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "apiKeyPrefix": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "endpoint": {
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1
+        },
+        "method": {
+          "type": "string",
+          "enum": ["GET", "POST", "PATCH", "DELETE"],
+          "maxLength": 10
+        },
+        "statusCode": {
+          "type": "integer"
+        },
+        "responseTimeMs": {
+          "type": "integer"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["orgId", "apiKeyPrefix", "endpoint", "method", "statusCode", "responseTimeMs", "createdBy", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security audit log entry.",
+      "type": "object",
+      "properties": {
+        "orgId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "userEmail": {
+          "type": "string",
+          "maxLength": 254,
+          "minLength": 3
+        },
+        "action": {
+          "type": "string",
+          "maxLength": 64,
+          "minLength": 3
+        },
+        "resourceType": {
+          "type": "string",
+          "maxLength": 64,
+          "minLength": 2
+        },
+        "resourceId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1
+        },
+        "ipAddress": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "requestId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["orgId", "userId", "userEmail", "action", "resourceType", "resourceId", "ipAddress", "requestId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/organizations/{orgId}": {
+      "schema": "Organization",
+      "description": "Tenant organization root documents"
+    },
+    "/organizations/{orgId}/members/{memberUid}": {
+      "schema": "OrganizationMember",
+      "description": "Organization membership and RBAC role assignments"
+    },
+    "/organizations/{orgId}/projects/{projectId}": {
+      "schema": "Project",
+      "description": "Organization-scoped projects"
+    },
+    "/organizations/{orgId}/tasks/{taskId}": {
+      "schema": "Task",
+      "description": "Organization and project-scoped tasks"
+    },
+    "/organizations/{orgId}/apiKeys/{keyId}": {
+      "schema": "ApiKey",
+      "description": "Organization API keys (hashed)"
+    },
+    "/organizations/{orgId}/webhooks/{webhookId}": {
+      "schema": "Webhook",
+      "description": "Organization webhook subscriptions"
+    },
+    "/organizations/{orgId}/webhookDeliveries/{deliveryId}": {
+      "schema": "WebhookDelivery",
+      "description": "Webhook event delivery records and retry states"
+    },
+    "/organizations/{orgId}/usageRecords/{recordId}": {
+      "schema": "UsageRecord",
+      "description": "API usage tracking records"
+    },
+    "/organizations/{orgId}/auditLogs/{logId}": {
+      "schema": "AuditLog",
+      "description": "Immutable security audit logs"
+    }
+  }
+}
