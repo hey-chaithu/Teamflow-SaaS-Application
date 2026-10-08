@@ -1,8 +1,26 @@
+# Python & FastAPI
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Node & Frontend
 node_modules/
-build/
 dist/
-coverage/
+dist-ssr/
+*.local
+
+# IDE & OS
+.vscode/
+.idea/
 .DS_Store
-*.log
-.env*
-!.env.example

@@ -576,6 +576,274 @@ export default function App() {
     }
   }
 
+  // One-Click Auto-Fill Complete B2B SaaS Workspace (2 Organizations, RBAC Members, Projects, Tasks, API Keys, Webhooks, Deliveries, Usage & Audit Logs)
+  async function handleAutoFillRequirements() {
+    if (!user) return;
+    const orgAId = generateSafeId('org_acme');
+    const orgBId = generateSafeId('org_vertex');
+    const proj1Id = generateSafeId('proj_gateway');
+    const proj2Id = generateSafeId('proj_billing');
+    const projBId = generateSafeId('proj_biolab');
+    const task1Id = generateSafeId('task');
+    const task2Id = generateSafeId('task');
+    const task3Id = generateSafeId('task');
+    const memberAdminId = generateSafeId('usr_admin');
+    const memberDevId = generateSafeId('usr_dev');
+    const memberViewerId = generateSafeId('usr_viewer');
+    const key1Id = generateSafeId('key_prod');
+    const webhook1Id = generateSafeId('wh_prod');
+    const deliv1Id = generateSafeId('deliv_ok');
+    const deliv2Id = generateSafeId('deliv_retry');
+
+    const rawApiKey = generateSecureToken('tf_live_', 20);
+    const keyPrefix = rawApiKey.slice(0, 16);
+    const keyHash = await sha256Hex(rawApiKey);
+
+    const rawWhSecret = generateSecureToken('whsec_', 20);
+    const secretPrefix = rawWhSecret.slice(0, 14);
+    const secretHash = await sha256Hex(rawWhSecret);
+    const sigSample = await hmacSha256Hex(secretHash.slice(0, 32), '{"event":"task.completed"}');
+
+    try {
+      // Step 1: Atomic Batch for Organization A + Owner +Organization B + Owner
+      const batch1 = writeBatch(db);
+      batch1.set(doc(db, 'organizations', orgAId), {
+        name: 'Acme Cloud Systems',
+        slug: 'acme-cloud-systems',
+        ownerId: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch1.set(doc(db, `organizations/${orgAId}/members`, user.uid), {
+        orgId: orgAId,
+        userId: user.uid,
+        email: (user.email || 'owner@acme.io').slice(0, 254),
+        role: 'OWNER',
+        invitedBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      batch1.set(doc(db, 'organizations', orgBId), {
+        name: 'Vertex BioLabs (Tenant B)',
+        slug: 'vertex-biolabs',
+        ownerId: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch1.set(doc(db, `organizations/${orgBId}/members`, user.uid), {
+        orgId: orgBId,
+        userId: user.uid,
+        email: (user.email || 'owner@vertex.io').slice(0, 254),
+        role: 'OWNER',
+        invitedBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      await batch1.commit();
+
+      // Step 2: Populate Organization A Projects, Members, API Key, Webhook
+      const batch2 = writeBatch(db);
+      batch2.set(doc(db, `organizations/${orgAId}/members`, memberAdminId), {
+        orgId: orgAId,
+        userId: memberAdminId,
+        email: 'elena.rostova@acme.io',
+        role: 'ADMIN',
+        invitedBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch2.set(doc(db, `organizations/${orgAId}/members`, memberDevId), {
+        orgId: orgAId,
+        userId: memberDevId,
+        email: 'marcus.chen@acme.io',
+        role: 'MEMBER',
+        invitedBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch2.set(doc(db, `organizations/${orgAId}/members`, memberViewerId), {
+        orgId: orgAId,
+        userId: memberViewerId,
+        email: 'auditor.external@acme.io',
+        role: 'VIEWER',
+        invitedBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      batch2.set(doc(db, `organizations/${orgAId}/projects`, proj1Id), {
+        orgId: orgAId,
+        name: 'Distributed API Gateway & Rate Limiter',
+        description: 'FastAPI + Redis sliding-window rate limiter behind Nginx load balancer',
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch2.set(doc(db, `organizations/${orgAId}/projects`, proj2Id), {
+        orgId: orgAId,
+        name: 'Celery Webhook Delivery Pipeline',
+        description: 'HMAC-SHA256 signed event dispatcher with 5s/30s exponential backoff',
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch2.set(doc(db, `organizations/${orgBId}/projects`, projBId), {
+        orgId: orgBId,
+        name: 'Genomic Sequencing Pipeline (Isolated Tenant B)',
+        description: 'Strictly isolated to Vertex BioLabs organization_id',
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      batch2.set(doc(db, `organizations/${orgAId}/apiKeys`, key1Id), {
+        orgId: orgAId,
+        name: 'Production CI/CD Runner Key',
+        keyPrefix,
+        keyHash,
+        status: 'ACTIVE',
+        createdBy: user.uid,
+        expiresAt: '2027-01-15',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      batch2.set(doc(db, `organizations/${orgAId}/webhooks`, webhook1Id), {
+        orgId: orgAId,
+        url: 'https://hooks.acme-enterprise.internal/webhooks/teamflow',
+        events: ['project.created', 'task.created', 'task.completed', 'member.invited'],
+        secretPrefix,
+        secretHash,
+        active: true,
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+      });
+      await batch2.commit();
+
+      // Step 3: Populate Tasks, Webhook Deliveries, Usage Telemetry, and Security Audit Logs
+      const batch3 = writeBatch(db);
+      batch3.set(doc(db, `organizations/${orgAId}/tasks`, task1Id), {
+        orgId: orgAId,
+        projectId: proj1Id,
+        title: 'Enforce organization_id tenant isolation on all SQLAlchemy queries',
+        description: 'Prevent cross-tenant IDOR access on /projects/{id} and /tasks/{id}',
+        status: 'DONE',
+        priority: 'HIGH',
+        assignedTo: 'elena.rostova@acme.io',
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch3.set(doc(db, `organizations/${orgAId}/tasks`, task2Id), {
+        orgId: orgAId,
+        projectId: proj1Id,
+        title: 'Configure Redis fixed-window rate limiter (60 req/min API keys)',
+        description: 'Shared state across fastapi-api-1, fastapi-api-2, fastapi-api-3',
+        status: 'IN_PROGRESS',
+        priority: 'HIGH',
+        assignedTo: 'marcus.chen@acme.io',
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch3.set(doc(db, `organizations/${orgAId}/tasks`, task3Id), {
+        orgId: orgAId,
+        projectId: proj2Id,
+        title: 'Verify HMAC-SHA256 X-TeamFlow-Signature and Idempotency-Key header',
+        description: 'Ensure duplicate webhook deliveries are deduplicated cleanly',
+        status: 'TODO',
+        priority: 'MEDIUM',
+        assignedTo: 'marcus.chen@acme.io',
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      batch3.set(doc(db, `organizations/${orgAId}/webhookDeliveries`, deliv1Id), {
+        orgId: orgAId,
+        webhookId: webhook1Id,
+        eventId: 'evt_seed_101',
+        eventType: 'task.completed',
+        attemptCount: 1,
+        status: 'DELIVERED',
+        responseStatus: 200,
+        signatureHeader: `sha256=${sigSample}`.slice(0, 250),
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch3.set(doc(db, `organizations/${orgAId}/webhookDeliveries`, deliv2Id), {
+        orgId: orgAId,
+        webhookId: webhook1Id,
+        eventId: 'evt_seed_102',
+        eventType: 'project.created',
+        attemptCount: 1,
+        status: 'FAILED_RETRYING',
+        responseStatus: 503,
+        signatureHeader: `sha256=${sigSample}`.slice(0, 250),
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      const sampleAuditActions = [
+        { act: 'ORGANIZATION_CREATED', res: 'organization', id: orgAId },
+        { act: 'MEMBER_INVITED', res: 'member', id: memberAdminId },
+        { act: 'PROJECT_CREATED', res: 'project', id: proj1Id },
+        { act: 'API_KEY_CREATED', res: 'api_key', id: key1Id },
+        { act: 'WEBHOOK_CREATED', res: 'webhook', id: webhook1Id },
+      ];
+      for (const item of sampleAuditActions) {
+        const lid = generateSafeId('audit');
+        batch3.set(doc(db, `organizations/${orgAId}/auditLogs`, lid), {
+          orgId: orgAId,
+          userId: user.uid,
+          userEmail: (user.email || 'owner@acme.io').slice(0, 254),
+          action: item.act,
+          resourceType: item.res,
+          resourceId: item.id,
+          ipAddress: '10.24.0.1',
+          requestId: generateSafeId('req'),
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      const sampleEndpoints: { ep: string; m: 'GET' | 'POST'; code: number; ms: number }[] = [
+        { ep: '/organizations', m: 'POST', code: 201, ms: 18 },
+        { ep: '/projects', m: 'POST', code: 201, ms: 22 },
+        { ep: '/public-api/projects', m: 'GET', code: 200, ms: 11 },
+        { ep: '/webhooks/events', m: 'POST', code: 202, ms: 14 },
+      ];
+      for (const u of sampleEndpoints) {
+        const uid = generateSafeId('usage');
+        batch3.set(doc(db, `organizations/${orgAId}/usageRecords`, uid), {
+          orgId: orgAId,
+          apiKeyPrefix: keyPrefix,
+          endpoint: u.ep,
+          method: u.m,
+          statusCode: u.code,
+          responseTimeMs: u.ms,
+          createdBy: user.uid,
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      await batch3.commit();
+      setSelectedOrgId(orgAId);
+      setNewTaskProjectId(proj1Id);
+      setNewlyGeneratedRawKey(rawApiKey);
+      setPublicApiKeyInput(rawApiKey);
+      setNewlyGeneratedWebhookSecret(rawWhSecret);
+      setBannerMessage({
+        type: 'success',
+        text: 'Auto-filled 2 isolated tenant organizations (Acme Cloud Systems & Vertex BioLabs), 4 RBAC roles, projects, tasks, a live SHA-256 API key, HMAC webhooks, usage telemetry, and audit logs!',
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `organizations/${orgAId}`);
+    }
+  }
+
   // Create Project
   async function handleCreateProject(e: React.FormEvent) {
     e.preventDefault();
@@ -1289,6 +1557,12 @@ export default function App() {
         </nav>
 
         <div className="flex items-center gap-3">
+          <button
+            onClick={handleAutoFillRequirements}
+            className="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+          >
+            Auto-Fill Demo Data
+          </button>
           {organizations.length > 0 && (
             <select
               aria-label="Active Organization Tenant"
@@ -1414,7 +1688,7 @@ export default function App() {
               <p className="text-sm text-slate-400 mb-6">
                 TeamFlow enforces strict multi-tenant isolation. Every project, task, API key, webhook, and audit record belongs to an organization. Creating an organization executes an atomic transaction provisioning the organization and your OWNER membership.
               </p>
-              <form onSubmit={handleCreateOrganization} className="flex gap-3">
+              <form onSubmit={handleCreateOrganization} className="flex flex-wrap gap-3">
                 <input
                   type="text"
                   required
@@ -1429,6 +1703,13 @@ export default function App() {
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer"
                 >
                   Create Organization
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAutoFillRequirements}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer"
+                >
+                  Auto-Fill All Requirements (2 Tenants + RBAC + API Key + Webhooks)
                 </button>
               </form>
             </section>
