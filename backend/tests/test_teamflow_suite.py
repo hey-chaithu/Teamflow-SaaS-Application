@@ -86,13 +86,27 @@ async def test_unauthenticated_request_returns_401_structured_error(client):
 
 @pytest.mark.asyncio
 async def test_pagination_limit_above_100_rejected(client):
-    token = create_access_token(uuid4(), "dev@teamflow.io")
-    resp = await client.get(
-        "/projects?page=1&limit=1000000",
-        headers={
-            "Authorization": f"Bearer {token}",
-            "X-Organization-ID": str(uuid4()),
-        },
+    from app.auth.dependencies import TenantContext, get_current_tenant_context
+    from app.main import app
+    org_id = uuid4()
+    user_id = uuid4()
+    app.dependency_overrides[get_current_tenant_context] = lambda: TenantContext(
+        user_id=user_id,
+        email="dev@teamflow.io",
+        organization_id=org_id,
+        role="OWNER",
     )
-    assert resp.status_code == 422
-    assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
+    try:
+        token = create_access_token(user_id, "dev@teamflow.io")
+        resp = await client.get(
+            "/projects?page=1&limit=1000000",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "X-Organization-ID": str(org_id),
+            },
+        )
+        assert resp.status_code == 422
+        assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
+    finally:
+        app.dependency_overrides.clear()
+

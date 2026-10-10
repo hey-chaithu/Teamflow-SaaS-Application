@@ -6,7 +6,7 @@ from app.core.config import settings
 
 # Application-scoped Async Engine with configurable connection pool
 engine = create_async_engine(
-    settings.DATABASE_URL,
+    settings.async_database_url,
     pool_size=settings.DATABASE_POOL_SIZE,
     max_overflow=settings.DATABASE_MAX_OVERFLOW,
     pool_timeout=settings.DATABASE_POOL_TIMEOUT,
@@ -23,7 +23,7 @@ AsyncSessionLocal = async_sessionmaker(
 
 # Synchronous engine strictly for Celery workers
 sync_engine = create_engine(
-    settings.DATABASE_SYNC_URL,
+    settings.sync_database_url,
     pool_size=10,
     max_overflow=5,
     pool_pre_ping=True,
