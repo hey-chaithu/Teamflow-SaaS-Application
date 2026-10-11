@@ -10,6 +10,7 @@ engine = create_async_engine(
     pool_size=settings.DATABASE_POOL_SIZE,
     max_overflow=settings.DATABASE_MAX_OVERFLOW,
     pool_timeout=settings.DATABASE_POOL_TIMEOUT,
+    pool_recycle=settings.DATABASE_POOL_RECYCLE,
     pool_pre_ping=True,
     echo=False,
 )
@@ -21,11 +22,12 @@ AsyncSessionLocal = async_sessionmaker(
     autoflush=False,
 )
 
-# Synchronous engine strictly for Celery workers
+# Synchronous engine for migrations & sync tasks
 sync_engine = create_engine(
     settings.sync_database_url,
-    pool_size=10,
-    max_overflow=5,
+    pool_size=settings.DATABASE_POOL_SIZE,
+    max_overflow=settings.DATABASE_MAX_OVERFLOW,
+    pool_recycle=settings.DATABASE_POOL_RECYCLE,
     pool_pre_ping=True,
 )
 SyncSessionLocal = sessionmaker(bind=sync_engine, autoflush=False, autocommit=False)

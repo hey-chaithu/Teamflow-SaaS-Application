@@ -22,22 +22,25 @@ async def liveness_check() -> dict:
 )
 async def readiness_check(db: AsyncSession = Depends(get_db)) -> JSONResponse:
     db_status = "ok"
-    redis_status = "ok"
 
     try:
         await db.execute(text("SELECT 1"))
     except Exception:
         db_status = "error"
 
-    try:
-        await redis_client.ping()
-    except Exception:
-        redis_status = "error"
+    if redis_client is not None:
+        try:
+            await redis_client.ping()
+            redis_status = "ok"
+        except Exception:
+            redis_status = "unreachable"
+    else:
+        redis_status = "disabled"
 
-    overall = "ok" if db_status == "ok" and redis_status == "ok" else "degraded"
+    overall = "ok" if db_status == "ok" else "error"
     http_code = (
         status.HTTP_200_OK
-        if overall == "ok"
+        if db_status == "ok"
         else status.HTTP_503_SERVICE_UNAVAILABLE
     )
     return JSONResponse(
@@ -48,3 +51,4 @@ async def readiness_check(db: AsyncSession = Depends(get_db)) -> JSONResponse:
             "redis": redis_status,
         },
     )
+

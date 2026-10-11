@@ -4,7 +4,18 @@ from fastapi import HTTPException, Request, Response, status
 from app.core.config import settings
 from app.core.logging import logger
 
-redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+
+def init_redis_client():
+    if not settings.REDIS_URL or settings.REDIS_URL.strip().lower() in ("none", "null", "false", ""):
+        return None
+    try:
+        return redis.from_url(settings.REDIS_URL, decode_responses=True)
+    except Exception as exc:
+        logger.warning("redis_client_init_failed", error=str(exc))
+        return None
+
+
+redis_client = init_redis_client()
 
 
 async def check_rate_limit(
@@ -14,9 +25,12 @@ async def check_rate_limit(
     limit_per_minute: int,
 ) -> None:
     """
-    Distributed Redis fixed-window rate limiter shared across all FastAPI instances.
-    Gracefully degrades if Redis is temporarily unavailable.
+    Distributed Redis fixed-window rate limiter shared across instances.
+    Gracefully bypasses if Redis is disabled or temporarily unavailable.
     """
+    if redis_client is None:
+        return
+
     window = int(time.time() // 60)
     key = f"rl:{identifier}:{window}"
     try:
@@ -38,5 +52,8 @@ async def check_rate_limit(
                     "message": f"Rate limit of {limit_per_minute} requests/minute exceeded.",
                 },
             )
-    except redis.RedisError as exc:
+    except HTTPException:
+        raise
+    except Exception as exc:
         logger.warning("redis_rate_limiter_unavailable", error=str(exc))
+

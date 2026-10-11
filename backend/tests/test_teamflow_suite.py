@@ -110,3 +110,66 @@ async def test_pagination_limit_above_100_rejected(client):
     finally:
         app.dependency_overrides.clear()
 
+
+def test_aiven_url_ssl_translation():
+    from app.core.config import Settings
+    custom_settings = Settings(
+        DATABASE_URL="postgres://avnadmin:testpass123@pg-test-aivencloud.com:12345/defaultdb?sslmode=require"
+    )
+    assert custom_settings.async_database_url == (
+        "postgresql+asyncpg://avnadmin:testpass123@pg-test-aivencloud.com:12345/defaultdb?ssl=require"
+    )
+    assert custom_settings.sync_database_url == (
+        "postgresql+psycopg2://avnadmin:testpass123@pg-test-aivencloud.com:12345/defaultdb?sslmode=require"
+    )
+
+
+def test_alembic_metadata_contains_all_models():
+    from app.core.database import Base
+    import app.auth.models  # noqa: F401
+    import app.organizations.models  # noqa: F401
+    import app.projects.models  # noqa: F401
+    import app.tasks.models  # noqa: F401
+    import app.api_keys.models  # noqa: F401
+    import app.webhooks.models  # noqa: F401
+    import app.usage.models  # noqa: F401
+    import app.audit.models  # noqa: F401
+
+    table_names = set(Base.metadata.tables.keys())
+    expected_tables = {
+        "users",
+        "refresh_tokens",
+        "organizations",
+        "organization_members",
+        "projects",
+        "tasks",
+        "api_keys",
+        "webhooks",
+        "webhook_deliveries",
+        "usage_records",
+        "audit_logs",
+    }
+    assert expected_tables.issubset(table_names)
+
+
+@pytest.mark.asyncio
+async def test_readiness_check_graceful_with_optional_redis(client):
+    from unittest.mock import AsyncMock
+    from app.core.database import get_db
+    from app.main import app
+
+    mock_db = AsyncMock()
+    mock_db.execute.return_value = None
+    app.dependency_overrides[get_db] = lambda: mock_db
+
+    try:
+        resp = await client.get("/health/ready")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["database"] == "ok"
+        assert data["redis"] in ("ok", "disabled", "unreachable")
+        assert data["status"] == "ok"
+    finally:
+        app.dependency_overrides.clear()
+
+

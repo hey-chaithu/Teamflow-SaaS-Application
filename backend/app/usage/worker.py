@@ -1,5 +1,12 @@
 from uuid import UUID
-from celery import shared_task
+try:
+    from celery import shared_task
+except ImportError:
+    def shared_task(func=None, **kwargs):
+        if func is None:
+            return lambda f: f
+        return func
+
 from app.core.database import SyncSessionLocal
 from app.usage.models import UsageRecord
 

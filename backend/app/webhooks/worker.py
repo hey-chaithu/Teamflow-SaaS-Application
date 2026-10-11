@@ -3,7 +3,14 @@ import hmac
 import json
 from datetime import datetime, timedelta, timezone
 import httpx
-from celery import shared_task
+try:
+    from celery import shared_task
+except ImportError:
+    def shared_task(*args, **kwargs):
+        def decorator(func):
+            return func
+        return decorator
+
 from app.core.database import SyncSessionLocal
 from app.core.logging import logger
 from app.webhooks.models import Webhook, WebhookDelivery
@@ -79,4 +86,6 @@ def deliver_webhook_event(self, delivery_id: str, payload: dict) -> None:
         delivery.status = "FAILED_RETRYING"
         delivery.next_retry_at = now + timedelta(seconds=backoff)
         db.commit()
-        raise self.retry(countdown=backoff)
+        if self is not None and hasattr(self, "retry"):
+            raise self.retry(countdown=backoff)
+

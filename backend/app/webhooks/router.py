@@ -1,11 +1,12 @@
 import secrets
 from datetime import datetime
 from uuid import UUID
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, status
 from pydantic import BaseModel, Field, HttpUrl
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.dependencies import TenantContext, require_permission
+from app.core.config import settings
 from app.core.database import get_db
 from app.webhooks.models import Webhook, WebhookDelivery
 from app.webhooks.worker import deliver_webhook_event
@@ -106,6 +107,7 @@ async def delete_webhook(
 )
 async def emit_webhook_event(
     payload: WebhookEventTriggerRequest,
+    background_tasks: BackgroundTasks,
     idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=4, max_length=128),
     ctx: TenantContext = Depends(require_permission("project:create")),
     db: AsyncSession = Depends(get_db),
@@ -150,12 +152,19 @@ async def emit_webhook_event(
             "created_at": datetime.utcnow().isoformat() + "Z",
             "data": payload.data,
         }
-        try:
-            deliver_webhook_event.delay(str(delivery.id), event_envelope)
-        except Exception:
-            pass
+        dispatched = False
+        if settings.CELERY_BROKER_URL:
+            try:
+                deliver_webhook_event.delay(str(delivery.id), event_envelope)
+                dispatched = True
+            except Exception:
+                dispatched = False
+
+        if not dispatched:
+            background_tasks.add_task(deliver_webhook_event, None, str(delivery.id), event_envelope)
 
     return {
         "event_id": idempotency_key,
         "queued_deliveries": queued_deliveries,
     }
+

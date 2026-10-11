@@ -23,7 +23,11 @@ async def lifespan(app: FastAPI):
     logger.info("teamflow_api_starting", env=settings.APP_ENV)
     yield
     logger.info("teamflow_api_shutting_down_gracefully")
-    await redis_client.aclose()
+    if redis_client is not None:
+        try:
+            await redis_client.aclose()
+        except Exception:
+            pass
     await engine.dispose()
 
 
